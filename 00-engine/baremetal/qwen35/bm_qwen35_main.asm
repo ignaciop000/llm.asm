@@ -325,6 +325,16 @@ bm_qwen35_entry:
 
     cmp byte [bm_input_buf],'/'
     jne .prompt_go
+%ifdef GPU_GFX803
+    lea rdi,[bm_input_buf]
+    lea rsi,[k_cmd_prof]
+    call str_eq
+    test eax,eax
+    jz .not_prof
+    call g8_profile
+    jmp .chat_lp
+.not_prof:
+%endif
 
     lea rdi,[bm_input_buf]
     lea rsi,[k_cmd_clear]
@@ -1266,11 +1276,23 @@ k_bm_alloc:   db 'M3-Qwen3.5: Packing IMMA Q8 views, DeltaNet/KV states & decode
 k_bm_ready:   db '*** Qwen3.5 BARE-METAL ENGINE READY ON REAL RTX 3090 (ZERO LINUX!) ***',10,0
 %endif
 k_hdr_35b:    db 'ZERO LINUX  |  RTX 3090 GA102 24GB  |  PURE NASM + SM86 SASS  |  Qwen3.5-35B-A3B Q4_K_M  |  /help',0
+%ifdef GPU_GFX803
+k_hdr_08b:    db 'ZERO LINUX  |  RX 580 Polaris10 8GB  |  PURE NASM + gfx803  |  Qwen3.5-0.8B Q8_0  |  /help',0
+%else
 k_hdr_08b:    db 'ZERO LINUX  |  RTX 3090 GA102 24GB  |  PURE NASM + SM86 SASS  |  Qwen3.5-0.8B Q8_0  |  /help',0
+%endif
 k_banner_35b: db 'llm.asm :: Qwen3.5-35B-A3B Online (RTX 3090)',10,0
 k_banner_36b: db 'llm.asm :: Qwen3.6-35B-A3B Online (RTX 3090)',10,0
+%ifdef GPU_GFX803
+k_banner_08b: db 'llm.asm :: Qwen3.5-0.8B Online (RX 580)',10,0
+%else
 k_banner_08b: db 'llm.asm :: Qwen3.5-0.8B Online (RTX 3090)',10,0
+%endif
+%ifdef GPU_GFX803
+k_banner_sub: db '64K FP16 KV + Gated DeltaNet + gfx803 kernels',10,0
+%else
 k_banner_sub: db '64K FP16 KV + Gated DeltaNet + 256-MoE SASS',10,0
+%endif
 k_ui_you:     db 'You> ',0
 k_ui_qwen:    db 'Qwen3.5> ',0
 k_ui_qwen36:  db 'Qwen3.6> ',0
@@ -1281,6 +1303,9 @@ k_ui_stat2:   db ' tok/s | ctx=',0
 k_ui_stat3:   db ']',0
 k_smoke_prompt: db 'Explain in two short sentences what a GPU is.',0
 k_cmd_clear:  db '/clear',0
+%ifdef GPU_GFX803
+k_cmd_prof:   db '/prof',0
+%endif
 k_cmd_think:  db '/think',0
 k_cmd_stats:  db '/stats',0
 k_cmd_net:    db '/net',0
