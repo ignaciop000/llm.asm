@@ -1702,7 +1702,8 @@ emit_forward_layers:
 
 .fa_attn_dec:
 %ifdef GPU_GFX803
-    jmp .fa_vector                  ; no striped long-context kernels on gfx803
+    cmp byte [g8_no_stripes],0      ; /stripes: vector attention at any length
+    jne .fa_vector
 %endif
     cmp qword [batch],1
     jne .fa_vector

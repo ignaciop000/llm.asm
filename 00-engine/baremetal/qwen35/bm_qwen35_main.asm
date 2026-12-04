@@ -356,6 +356,47 @@ bm_qwen35_entry:
     call g8_profile_batch
     jmp .chat_lp
 .not_profb:
+    ; /stripes: striped (default) or vector attention past 1024 tokens
+    lea rdi,[bm_input_buf]
+    lea rsi,[k_cmd_stripes]
+    call str_eq
+    test eax,eax
+    jz .not_stripes
+    xor byte [g8_no_stripes],1
+    mov byte [dec_long],0xff            ; rebake the decode graph
+    lea rdi,[k_st_on]
+    cmp byte [g8_no_stripes],0
+    je .st_say
+    lea rdi,[k_st_off]
+.st_say:
+    call sys_write_str
+    jmp .chat_lp
+.not_stripes:
+    ; /fill: append 69 x 15 filler tokens to the context (long-context tests)
+    lea rdi,[bm_input_buf]
+    lea rsi,[k_cmd_fill]
+    call str_eq
+    test eax,eax
+    jz .not_fill
+    mov rax,[position]
+    add rax,69*15
+    cmp rax,[max_seq]
+    ja .chat_lp
+    mov dword [bm_fill_n],69
+.fill_lp:
+    lea rsi,[g8_profb_ids]
+    mov edx,15
+    call bm_prefill_ids
+    dec dword [bm_fill_n]
+    jnz .fill_lp
+    lea rdi,[k_fill_ctx]
+    call sys_write_str
+    mov rdi,[position]
+    call sys_print_u64
+    lea rdi,[newline]
+    call sys_write_str
+    jmp .chat_lp
+.not_fill:
 %endif
 
     lea rdi,[bm_input_buf]
@@ -1379,6 +1420,11 @@ k_pf_2:       db ' ms',0
 k_cmd_prof:   db '/prof',0
 k_cmd_pfone:  db '/pfone',0
 k_cmd_profb:  db '/profb',0
+k_cmd_stripes: db '/stripes',0
+k_cmd_fill:   db '/fill',0
+k_st_on:      db 'attention past 1024 tokens: striped',10,0
+k_st_off:     db 'attention past 1024 tokens: vector',10,0
+k_fill_ctx:   db 'context now ',0
 k_pf_mode:    db 'prefill tokens per graph: ',0
 %endif
 k_cmd_think:  db '/think',0
@@ -1415,6 +1461,7 @@ gen_count:    resq 1
 bm_pf_tok:    resq 1
 bm_pf_ticks:  resq 1
 bm_pf_t0:     resd 1
+bm_fill_n:    resd 1
 %endif
 prompt_text:  resq 1
 processed:    resq 1
