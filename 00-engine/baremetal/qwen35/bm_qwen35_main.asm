@@ -348,6 +348,14 @@ bm_qwen35_entry:
     call sys_write_str
     jmp .chat_lp
 .not_pfone:
+    lea rdi,[bm_input_buf]
+    lea rsi,[k_cmd_profb]
+    call str_eq
+    test eax,eax
+    jz .not_profb
+    call g8_profile_batch
+    jmp .chat_lp
+.not_profb:
 %endif
 
     lea rdi,[bm_input_buf]
@@ -1370,6 +1378,7 @@ k_pf_2:       db ' ms',0
 %ifdef GPU_GFX803
 k_cmd_prof:   db '/prof',0
 k_cmd_pfone:  db '/pfone',0
+k_cmd_profb:  db '/profb',0
 k_pf_mode:    db 'prefill tokens per graph: ',0
 %endif
 k_cmd_think:  db '/think',0
