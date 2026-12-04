@@ -334,6 +334,20 @@ bm_qwen35_entry:
     call g8_profile
     jmp .chat_lp
 .not_prof:
+    lea rdi,[bm_input_buf]
+    lea rsi,[k_cmd_pfone]
+    call str_eq
+    test eax,eax
+    jz .not_pfone
+    xor dword [g8_max_batch],15 ^ 1
+    lea rdi,[k_pf_mode]
+    call sys_write_str
+    mov edi,[g8_max_batch]
+    call sys_print_u64
+    lea rdi,[newline]
+    call sys_write_str
+    jmp .chat_lp
+.not_pfone:
 %endif
 
     lea rdi,[bm_input_buf]
@@ -734,6 +748,24 @@ bm_run_turn:
     call sys_write_str
     mov rdi,[max_seq]
     call sys_print_u64
+%ifdef GPU_GFX803
+    ; " | prefill N tok M ms"
+    lea rdi,[k_pf_0]
+    call sys_write_str
+    mov rdi,[bm_pf_tok]
+    call sys_print_u64
+    lea rdi,[k_pf_1]
+    call sys_write_str
+    mov rax,[bm_pf_ticks]
+    imul rax,rax,1000
+    xor edx,edx
+    mov ecx,3579545
+    div rcx
+    mov rdi,rax
+    call sys_print_u64
+    lea rdi,[k_pf_2]
+    call sys_write_str
+%endif
     lea rdi,[k_ui_stat3]
     call sys_write_str
     mov edi,0x00e6edf3
@@ -752,6 +784,10 @@ bm_run_turn:
 bm_prefill_ids:
     mov [bm_chunk_in],rsi
     mov [bm_chunk_rem],rdx
+%ifdef GPU_GFX803
+    mov [bm_pf_tok],rdx
+    mov qword [bm_pf_ticks],0
+%endif
 .lp:
     mov rdx,[bm_chunk_rem]
     test rdx,rdx
@@ -761,7 +797,20 @@ bm_prefill_ids:
     cmova rdx,rax
     mov [bm_chunk_sz],rdx
     mov rsi,[bm_chunk_in]
+%ifdef GPU_GFX803
+    call bm_pm_now
+    mov [bm_pf_t0],eax
+    mov rdx,[bm_chunk_sz]
+    mov rsi,[bm_chunk_in]
     call forward
+    call flush_graph                    ; the chunk's work done before timing
+    call bm_pm_now
+    sub eax,[bm_pf_t0]
+    and eax,0xffffff
+    add [bm_pf_ticks],rax
+%else
+    call forward
+%endif
     mov rax,[bm_env_ptr]
     call [rax+ENV_NET_POLL_RX]
     mov rax,[bm_chunk_sz]
@@ -1180,6 +1229,16 @@ sys_write_str:
     mov edi,1
     jmp sys_write_all
 
+%ifdef GPU_GFX803
+; eax = ACPI PM timer (24 bits)
+bm_pm_now:
+    mov rax,[bm_env_ptr]
+    mov dx,[rax+ENV_TIMER_PORT]
+    in eax,dx
+    and eax,0xffffff
+    ret
+%endif
+
 sys_print_u64:
     push rbx
     push rcx
@@ -1304,7 +1363,14 @@ k_ui_stat3:   db ']',0
 k_smoke_prompt: db 'Explain in two short sentences what a GPU is.',0
 k_cmd_clear:  db '/clear',0
 %ifdef GPU_GFX803
+k_pf_0:       db ' | prefill ',0
+k_pf_1:       db ' tok ',0
+k_pf_2:       db ' ms',0
+%endif
+%ifdef GPU_GFX803
 k_cmd_prof:   db '/prof',0
+k_cmd_pfone:  db '/pfone',0
+k_pf_mode:    db 'prefill tokens per graph: ',0
 %endif
 k_cmd_think:  db '/think',0
 k_cmd_stats:  db '/stats',0
@@ -1336,6 +1402,11 @@ no_think:     resb 1
 raw_mode:     resb 1
 alignb 8
 gen_count:    resq 1
+%ifdef GPU_GFX803
+bm_pf_tok:    resq 1
+bm_pf_ticks:  resq 1
+bm_pf_t0:     resd 1
+%endif
 prompt_text:  resq 1
 processed:    resq 1
 bm_input_buf: resb 1024
