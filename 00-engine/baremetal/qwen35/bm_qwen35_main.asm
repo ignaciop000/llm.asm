@@ -120,7 +120,11 @@ bm_qwen35_entry:
     fninit
 
     ; Default engine configuration (auto-sized FP16 KV up to 64K, IMMA Tensor Cores)
+%ifdef GPU_GFX803
+    mov byte [use_imma],0           ; no int8 tensor-core path on gfx803
+%else
     mov byte [use_imma],1
+%endif
     mov byte [kv_half],1
     mov dword [device],0
     mov qword [max_seq],8192
@@ -1252,9 +1256,15 @@ double_lf:    db 10,10
 newline:      db 10,0
 k_bm_open:    db 'M3-Qwen3.5: Parsing GGUF v3 header in RAM...',10,0
 k_bm_init:    db 'M3-Qwen3.5: Building graph geometry & BPE tokenizer...',10,0
+%ifdef GPU_GFX803
+k_bm_upload:  db 'M3-Qwen3.5: Uploading weights -> RX 580 GDDR5 via SDMA0...',10,0
+k_bm_alloc:   db 'M3-Qwen3.5: Allocating DeltaNet/KV states & gfx803 decode graph...',10,0
+k_bm_ready:   db '*** Qwen3.5 BARE-METAL ENGINE READY ON AMD RX 580 (gfx803) ***',10,0
+%else
 k_bm_upload:  db 'M3-Qwen3.5: Uploading weights -> RTX 3090 GDDR6X via 0xC7B5 DMA...',10,0
 k_bm_alloc:   db 'M3-Qwen3.5: Packing IMMA Q8 views, DeltaNet/KV states & decode graph...',10,0
 k_bm_ready:   db '*** Qwen3.5 BARE-METAL ENGINE READY ON REAL RTX 3090 (ZERO LINUX!) ***',10,0
+%endif
 k_hdr_35b:    db 'ZERO LINUX  |  RTX 3090 GA102 24GB  |  PURE NASM + SM86 SASS  |  Qwen3.5-35B-A3B Q4_K_M  |  /help',0
 k_hdr_08b:    db 'ZERO LINUX  |  RTX 3090 GA102 24GB  |  PURE NASM + SM86 SASS  |  Qwen3.5-0.8B Q8_0  |  /help',0
 k_banner_35b: db 'llm.asm :: Qwen3.5-35B-A3B Online (RTX 3090)',10,0
@@ -1307,7 +1317,11 @@ bm_input_buf: resb 1024
 
 ; Include the EXACT unmodified battle-tested Qwen3.5 engine modules!
 %include "gguf_qwen35.asm"
+%ifdef GPU_GFX803
+%include "host_device_gfx803.asm"
+%else
 %include "host_device.asm"
+%endif
 %include "host_graph.asm"
 %include "host_tokenizer.asm"
 %include "host_sampling.asm"
