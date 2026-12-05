@@ -339,7 +339,7 @@ bm_qwen35_entry:
     call str_eq
     test eax,eax
     jz .not_pfone
-    xor dword [g8_max_batch],15 ^ 1
+    xor dword [g8_max_batch],CHUNK ^ 1
     lea rdi,[k_pf_mode]
     call sys_write_str
     mov edi,[g8_max_batch]
@@ -348,11 +348,48 @@ bm_qwen35_entry:
     call sys_write_str
     jmp .chat_lp
 .not_pfone:
+    ; /gemm: Q8 GEMM from 64 tokens (default), from 16, or never
+    lea rdi,[bm_input_buf]
+    lea rsi,[k_cmd_gemm]
+    call str_eq
+    test eax,eax
+    jz .not_gemm
+    mov eax,16                          ; 64 -> 16 -> never -> 64
+    cmp dword [g8_gemm_min],64
+    je .gemm_set
+    mov eax,0x7fffffff
+    cmp dword [g8_gemm_min],16
+    je .gemm_set
+    mov eax,64
+.gemm_set:
+    mov [g8_gemm_min],eax
+    lea rdi,[k_gemm_mode]
+    call sys_write_str
+    mov edi,[g8_gemm_min]
+    call sys_print_u64
+    lea rdi,[newline]
+    call sys_write_str
+    jmp .chat_lp
+.not_gemm:
     lea rdi,[bm_input_buf]
     lea rsi,[k_cmd_profb]
+    mov dword [g8_profb_t],15
+    call str_eq
+    test eax,eax
+    jnz .profb
+    lea rdi,[bm_input_buf]
+    lea rsi,[k_cmd_profb64]
+    mov dword [g8_profb_t],64
+    call str_eq
+    test eax,eax
+    jnz .profb
+    lea rdi,[bm_input_buf]
+    lea rsi,[k_cmd_profb256]
+    mov dword [g8_profb_t],256
     call str_eq
     test eax,eax
     jz .not_profb
+.profb:
     call g8_profile_batch
     jmp .chat_lp
 .not_profb:
@@ -1419,7 +1456,11 @@ k_pf_2:       db ' ms',0
 %ifdef GPU_GFX803
 k_cmd_prof:   db '/prof',0
 k_cmd_pfone:  db '/pfone',0
+k_cmd_gemm:   db '/gemm',0
+k_gemm_mode:  db 'Q8 GEMM from tokens: ',0
 k_cmd_profb:  db '/profb',0
+k_cmd_profb64: db '/profb64',0
+k_cmd_profb256: db '/profb256',0
 k_cmd_stripes: db '/stripes',0
 k_cmd_fill:   db '/fill',0
 k_st_on:      db 'attention past 1024 tokens: striped',10,0
