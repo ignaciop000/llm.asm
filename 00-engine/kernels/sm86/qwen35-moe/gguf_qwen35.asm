@@ -338,11 +338,15 @@ gg_parse_ple_mem:
     jne .pskip
     cmp rcx,1
     jne .pskip
+    push rax                        ; gg_equal clobbers rcx and al: keep
+    push rcx                        ; the type and count for .pskip
     push rsi
     mov rsi,rbx
     lea rdi,[key_alignment]
     call gg_equal
     pop rsi
+    pop rcx
+    pop rax
     jne .pskip
     mov r15d,[rsi]
 .pskip:
