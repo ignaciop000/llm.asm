@@ -114,7 +114,7 @@ M3 k_argmax_fast_p1+p2 id=...7A69
 
 Each SASS warp becomes one 32-lane half of a wave64 (thread `t` is warp `t >> 5`, lane `t & 31`), so the grids and block sizes are unchanged. Warp reductions are `ds_swizzle` butterflies (`SWAP` 16 to 1). Data written by an earlier dispatch is read with `glc`. Q8_0 quants at any alignment are read with `buffer_load_dwordx3` plus `v_alignbyte_b32`.
 
-There is no readable reference for these kernels besides the SASS, so [`tools/gfx803_testpack.py`](tools/gfx803_testpack.py) implements one in float64 Python. It writes `build/gfx803_tests.bin`: 13 cases at first, 20 now with the batched GEMV and striped attention cases. The inputs and expected outputs are deterministic. The runner in `polaris_m3.inc` allocates each case's buffers (weights and KV caches in VRAM), launches it, and compares every checked buffer:
+There is no readable reference for these kernels besides the SASS, so [`tools/gfx803_testpack.py`](tools/gfx803_testpack.py) implements one in float64 Python. It writes `build/gfx803_tests.bin`: 13 cases at first, 102 now with the batched GEMV, striped attention, Qwen4 K-quant and IQ cases. The inputs and expected outputs are deterministic. The runner in `polaris_m3.inc` allocates each case's buffers (weights and KV caches in VRAM), launches it, and compares every checked buffer:
 
 ```
 M3b k_embed_q8_fast  OK   maxerr=...0

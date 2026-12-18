@@ -3272,7 +3272,7 @@ emit_fast_gemv:
     test eax,eax
     jnz .done
 %endif
-    cmp qword [batch],16
+    cmp qword [batch],PF_BATCH_MIN
     jb .try_q4k_gemv
     mov eax,[rbx+tensor.n]
     test eax,63
@@ -3834,8 +3834,12 @@ compute_rope_angles:
     lea rsi,[rope_cache]
     add rsi,rax
     imul rdx,rcx                    ; total bytes = batch * rope_dim * 4
+%ifdef GPU_GFX803
+    call g8_rope_upload             ; every card's copy
+%else
     mov rdi,[rope_va]
     call stream_to_gpu
+%endif
     pop rbx
     ret
 .live_rope:
